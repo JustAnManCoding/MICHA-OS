@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MICHA EMERGENCY OS v0.95</title>
+    <style>
+        body {
+            background-color: #0a0f0a;
+            color: #33ff33;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+        }
+        .terminal {
+            width: 100%;
+            max-width: 720px;
+            border: 2px solid #33ff33;
+            padding: 20px;
+            box-shadow: 0 0 15px rgba(51, 255, 51, 0.2);
+            background-color: #050805;
+        }
+        h1, h2, h3 {
+            margin-top: 0;
+            border-bottom: 1px dashed #33ff33;
+            padding-bottom: 5px;
+        }
+        .hidden { display: none; }
+        button {
+            background-color: #0a1f0a;
+            color: #33ff33;
+            border: 1px solid #33ff33;
+            padding: 8px 14px;
+            margin: 4px 4px 4px 0;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #33ff33;
+            color: #050805;
+            font-weight: bold;
+        }
+        input, select {
+            background-color: #050805;
+            color: #33ff33;
+            border: 1px solid #33ff33;
+            padding: 8px;
+            font-family: inherit;
+            font-size: 14px;
+            margin: 4px 0;
+            width: calc(100% - 18px);
+            max-width: 300px;
+        }
+        .log-box {
+            border: 1px solid #1f7a1f;
+            background-color: #020402;
+            padding: 10px;
+            height: 260px;
+            overflow-y: auto;
+            margin: 10px 0;
+            white-space: pre-wrap;
+            font-size: 14px;
+            word-wrap: break-word;
+        }
+        .error { color: #ff4444; }
+        .sys { color: #88cc88; }
+        .menu-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 6px;
+            margin-top: 15px;
+        }
+        .chat-img {
+            max-width: 220px;
+            max-height: 220px;
+            border: 1px solid #33ff33;
+            margin-top: 5px;
+            display: block;
+        }
+        .file-link {
+            color: #55ffff;
+            text-decoration: underline;
+            display: inline-block;
+            margin-top: 4px;
+        }
+        .msg-entry {
+            margin-bottom: 8px;
+            border-bottom: 1px dotted #133a13;
+            padding-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="terminal">
+    <div id="boot-screen">
+        <pre id="boot-text"></pre>
+        <div id="login-box" class="hidden">
+            <p>Type password:</p>
+            <input type="password" id="pwd-input" placeholder="****" onkeydown="if(event.key==='Enter') checkPassword()">
+            <button onclick="checkPassword()">ENTER</button>
+            <p id="login-error" class="error"></p>
+        </div>
+    </div>
+
+    <div id="main-menu" class="hidden">
+        <h2>=== MICHA EMERGENCY OS v0.95 ===</h2>
+        <p class="sys">[ACCESS GRANTED] Welcome back Misha!</p>
+        <div class="menu-grid">
+            <button onclick="openApp('calc')">1. Calculator</button>
+            <button onclick="openApp('game')">2. Guess the Number (Game)</button>
+            <button onclick="openApp('timer')">3. Emergency Countdown</button>
+            <button onclick="openApp('notes')">4. Notes / To-Do List</button>
+            <button onclick="openApp('morse')">5. Emergency SOS & Morse Transmitter</button>
+            <button onclick="openApp('messenger')">6. Global Encrypted Messenger (Media/Files)</button>
+            <button onclick="shutDown()">7. Shut Down</button>
+        </div>
+    </div>
+
+    <div id="app-calc" class="hidden">
+        <h3>[Calculator]</h3>
+        <input type="number" id="calc-num1" placeholder="First number"><br>
+        <select id="calc-op">
+            <option value="+">+ (Add)</option>
+            <option value="-">- (Subtract)</option>
+            <option value="*">* (Multiply)</option>
+            <option value="/">/ (Divide)</option>
+            <option value="sqrt">sqrt (Square root)</option>
+        </select><br>
+        <input type="number" id="calc-num2" placeholder="Second number (ignore for sqrt)"><br>
+        <button onclick="runCalc()">Calculate</button>
+        <button onclick="backToMenu()">Back to Menu</button>
+        <p id="calc-result"></p>
+    </div>
+
+    <div id="app-game" class="hidden">
+        <h3>[Guess the Number]</h3>
+        <p>Guess a number between 1 and 10:</p>
+        <input type="number" id="game-guess" min="1" max="10" placeholder="1-10">
+        <button onclick="playGame()">Guess</button>
+        <button onclick="backToMenu()">Back to Menu</button>
+        <p id="game-result"></p>
+    </div>
+
+    <div id="app-timer" class="hidden">
+        <h3>[Emergency Countdown]</h3>
+        <input type="number" id="timer-sec" placeholder="Seconds (e.g. 10)">
+        <button onclick="startTimer()">Start</button>
+        <button onclick="stopTimer()">Stop</button>
+        <button onclick="backToMenu()">Back to Menu</button>
+        <h2 id="timer-display">00</h2>
+    </div>
+
+    <div id="app-notes" class="hidden">
+        <h3>[Notes / To-Do List]</h3>
+        <input type="text" id="note-input" placeholder="Type your note..." onkeydown="if(event.key==='Enter') addNote()">
+        <button onclick="addNote()">Add Note</button>
+        <button onclick="backToMenu()">Back to Menu</button>
+        <div id="notes-list" class="log-box"></div>
+    </div>
+
+    <div id="app-morse" class="hidden">
+        <h3>[EMERGENCY SOS & MORSE TRANSMITTER]</h3>
+        <input type="text" id="morse-input" placeholder="Enter message (default: SOS)">
+        <button onclick="transmitMorse()">Transmit (with Sound)</button>
+        <button onclick="backToMenu()">Back to Menu</button>
+        <div id="morse-output" class="log-box"></div>
+    </div>
+
+    <div id="app-messenger" class="hidden">
+        <h3>[GLOBAL ENCRYPTED RADIO MESSENGER]</h3>
+        <div id="msg-setup">
+            <p class="sys">Tip: Use the same Channel Name and Secret Key as your friend.</p>
+            <input type="text" id="msg-channel" placeholder="Channel (e.g. misha_emergency_99)"><br>
+            <input type="text" id="msg-callsign" placeholder="Callsign (e.g. Misha)"><br>
+            <input type="text" id="msg-key" placeholder="Secret Key (default: 2580)"><br>
+            <button onclick="connectRadio()">Join Channel</button>
+            <button onclick="viewHistory()">View Saved History</button>
+            <button onclick="clearHistory()">Clear History</button>
+            <button onclick="backToMenu()">Back to Menu</button>
+        </div>
+
+        <div id="msg-chat" class="hidden">
+            <p id="chat-status" class="sys"></p>
+            <div id="chat-box" class="log-box"></div>
+            <div>
+                <input type="text" id="chat-input" placeholder="Type message..." onkeydown="if(event.key==='Enter') sendMessage()">
+                <button onclick="sendMessage()">Send</button>
+            </div>
+            <div style="margin-top: 5px;">
+                <input type="file" id="img-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                <input type="file" id="file-input" class="hidden" onchange="handleFileUpload(event)">
+                <button onclick="document.getElementById('img-input').click()">[+] Photo</button>
+                <button onclick="document.getElementById('file-input').click()">[+] File</button>
+                <button onclick="disconnectRadio()">Leave Channel</button>
+            </div>
+            <p class="sys" style="font-size: 12px; margin-top: 4px;">* Files: up to 100 KB. Photos are resized/compressed automatically. Large transfers are split into smaller relay messages.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    const bootLines = [
+        "========================================",
+        "       MICHA EMERGENCY OS v0.95         ",
+        "========================================",
+        "Checking memory.......... [OK]",
+        "Loading emergency protocols [OK]",
+        "Media/File crypto module.. [OK]",
+        "Connecting to global relay [OK]",
+        "----------------------------------------"
+    ];
+    let lineIdx = 0;
+    function runBoot() {
+        if (lineIdx < bootLines.length) {
+            document.getElementById("boot-text").textContent += bootLines[lineIdx] + "\n";
+            lineIdx++;
+            setTimeout(runBoot, 300);
+        } else {
+            document.getElementById("login-box").classList.remove("hidden");
+            document.getElementById("pwd-input").focus();
+        }
+    }
+    window.onload = runBoot;
+
+    function checkPassword() {
+        const pwd = document.getElementById("pwd-input").value.trim();
+        if (pwd === "2580") {
+            document.getElementById("boot-screen").classList.add("hidden");
+            document.getElementById("main-menu").classList.remove("hidden");
+        } else {
+            document.getElementById("login-error").textContent = "[ACCESS DENIED] Intruder alert! You are not Misha.";
+        }
+    }
+
+    function openApp(name) {
+        document.getElementById("main-menu").classList.add("hidden");
+        document.getElementById("app-" + name).classList.remove("hidden");
+        if (name === "notes") renderNotes();
+    }
+
+    function backToMenu() {
+        stopTimer();
+        disconnectRadio();
+        const apps = ["calc", "game", "timer", "notes", "morse", "messenger"];
+        apps.forEach(a => document.getElementById("app-" + a).classList.add("hidden"));
+        document.getElementById("main-menu").classList.remove("hidden");
+    }
+
+    function shutDown() {
+        document.body.innerHTML = "<div class='terminal'><h2>Shutting down Micha emergency OS... [OFFLINE]</h2></div>";
+    }
+
+    function runCalc() {
+        const n1 = parseFloat(document.getElementById("calc-num1").value);
+        const n2 = parseFloat(document.getElementById("calc-num2").value);
+        const op = document.getElementById("calc-op").value;
+        const resEl = document.getElementById("calc-result");
+
+        if (isNaN(n1)) { resEl.textContent = "Error: Enter first number."; return; }
+        if (op === "sqrt") {
+            resEl.textContent = n1 >= 0 ? "Result: " + Math.sqrt(n1) : "Error: Negative number!";
+            return;
+        }
+        if (isNaN(n2)) { resEl.textContent = "Error: Enter second number."; return; }
+
+        let res = 0;
+        if (op === "+") res = n1 + n2;
+        if (op === "-") res = n1 - n2;
+        if (op === "*") res = n1 * n2;
+        if (op === "/") res = n2 !== 0 ? n1 / n2 : "Error: Divide by zero!";
+        resEl.textContent = "Result: " + res;
+    }
+
+    function playGame() {
+        const secret = Math.floor(Math.random() * 10) + 1;
+        const guess = parseInt(document.getElementById("game-guess").value);
+        const resEl = document.getElementById("game-result");
+        if (isNaN(guess)) { resEl.textContent = "Enter a number 1-10."; return; }
+        resEl.textContent = (guess === secret) ? "You got it!" : `Wrong! It was ${secret}.`;
+    }
+
+    let timerInterval = null;
+    function startTimer() {
+        stopTimer();
+        let sec = parseInt(document.getElementById("timer-sec").value);
+        if (isNaN(sec) || sec <= 0) return;
+        const disp = document.getElementById("timer-display");
+        disp.textContent = sec;
+        timerInterval = setInterval(() => {
+            sec--;
+            if (sec > 0) {
+                disp.textContent = sec;
+            } else {
+                disp.textContent = "TIME'S UP!";
+                stopTimer();
+            }
+        }, 1000);
+    }
+    function stopTimer() {
+        if (timerInterval) clearInterval(timerInterval);
+    }
+
+    function getNotes() {
+        return JSON.parse(localStorage.getItem("misha_notes") || "[]");
+    }
+    function renderNotes() {
+        const notes = getNotes();
+        const box = document.getElementById("notes-list");
+        box.innerHTML = "";
+        if (notes.length === 0) {
+            box.textContent = "No notes saved yet.";
+            return;
+        }
+        notes.forEach((note, idx) => {
+            const div = document.createElement("div");
+            div.innerHTML = `${idx + 1}. ${note} <button onclick="deleteNote(${idx})" style="padding:2px 6px;font-size:12px;">X</button>`;
+            box.appendChild(div);
+        });
+    }
+    function addNote() {
+        const input = document.getElementById("note-input");
+        const val = input.value.trim();
+        if (!val) return;
+        const notes = getNotes();
+        notes.push(val);
+        localStorage.setItem("misha_notes", JSON.stringify(notes));
+        input.value = "";
+        renderNotes();
+    }
+    function deleteNote(idx) {
+        const notes = getNotes();
+        notes.splice(idx, 1);
+        localStorage.setItem("misha_notes", JSON.stringify(notes));
+        renderNotes();
+    }
+
+    const MORSE_CODE = {
+        'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.',
+        'F': '..-.', 'G': '--.', 'H': '....', 'I': '..', 'J': '.---',
+        'K': '-.-', 'L': '.-..', 'M': '--', 'N': '-.', 'O': '---',
+        'P': '.--.', 'Q': '--.-', 'R': '.-.', 'S': '...', 'T': '-',
+        'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-', 'Y': '-.--',
+        'Z': '--..', '1': '.----', '2': '..---', '3': '...--',
+        '4': '....-', '5': '.....', '6': '-....', '7': '--...',
+        '8': '---..', '9': '----.', '0': '-----', ' ': '/'
+    };
+
+    function playBeep(durationMs) {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.value = 700;
+            osc.connect(ctx.destination);
+            osc.start();
+            setTimeout(() => { osc.stop(); ctx.close(); }, durationMs);
+        } catch (e) {}
+    }
+
+    async function transmitMorse() {
+        const text = (document.getElementById("morse-input").value || "SOS").toUpperCase();
+        const out = document.getElementById("morse-output");
+        out.textContent = "";
+        for (let char of text) {
+            if (MORSE_CODE[char]) {
+                const code = MORSE_CODE[char];
+                out.textContent += `${char}: ${code}\n`;
+                for (let sym of code) {
+                    if (sym === '.' || sym === '-') {
+                        const dur = sym === '.' ? 150 : 400;
+                        playBeep(dur);
+                        await new Promise(r => setTimeout(r, dur + 100));
+                    } else {
+                        await new Promise(r => setTimeout(r, 300));
+                    }
+                }
+            }
+        }
+        out.textContent += "Transmission complete!";
+    }
+
+    function encryptMsg(text, key) {
+        const encoder = new TextEncoder();
+        const textBytes = encoder.encode(text);
+        const keyBytes = encoder.encode(key);
+        const xored = new Uint8Array(textBytes.length);
+        for (let i = 0; i < textBytes.length; i++) {
+            xored[i] = textBytes[i] ^ keyBytes[i % keyBytes.length];
+        }
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < xored.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, xored.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+    }
+
+    function decryptMsg(cipherText, key) {
+        try {
+            const binary = atob(cipherText);
+            const xored = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                xored[i] = binary.charCodeAt(i);
+            }
+            const keyBytes = new TextEncoder().encode(key);
+            const decrypted = new Uint8Array(xored.length);
+            for (let i = 0; i < xored.length; i++) {
+                decrypted[i] = xored[i] ^ keyBytes[i % keyBytes.length];
+            }
+            return new TextDecoder().decode(decrypted);
+        } catch (e) {
+            return `[GARBLED / WRONG KEY]: ${cipherText}`;
+        }
+    }
+
+    let currentChannel = "";
+    let currentCallsign = "";
+    let currentKey = "";
+    let myId = "";
+    let eventSource = null;
+    const MAX_FILE_BYTES = 100 * 1024; // 100 KB
+    const MAX_PACKET_CHARS = 2500;
+    const incomingTransfers = new Map();
+
+    function logChat(sender, content, type = "text", extra = "") {
+        const time = new Date().toLocaleTimeString();
+        const box = document.getElementById("chat-box");
+        const entry = document.createElement("div");
+        entry.className = "msg-entry";
+
+        const header = document.createElement("span");
+        header.textContent = `[${time}] ${sender}: `;
+        entry.appendChild(header);
+
+        let logText = `[${time}] ${sender}: `;
+
+        if (type === "image") {
+            const img = document.createElement("img");
+            img.src = content;
+            img.className = "chat-img";
+            entry.appendChild(img);
+            logText += "[PHOTO SENT]";
+        } else if (type === "file") {
+            const link = document.createElement("a");
+            link.href = content;
+            link.download = extra || "file";
+            link.textContent = `[Download File: ${extra || "file"}]`;
+            link.className = "file-link";
+            entry.appendChild(link);
+            logText += `[FILE: ${extra}]`;
+        } else {
+            const msgSpan = document.createElement("span");
+            msgSpan.textContent = content;
+            entry.appendChild(msgSpan);
+            logText += content;
+        }
+
+        box.appendChild(entry);
+        box.scrollTop = box.scrollHeight;
+
+        const hist = localStorage.getItem("misha_chat_log") || "";
+        localStorage.setItem("misha_chat_log", hist + logText + "\n");
+    }
+
+    function connectRadio() {
+        currentChannel = (document.getElementById("msg-channel").value.trim() || "misha_emergency_99").replace(/\s+/g, "_");
+        currentCallsign = document.getElementById("msg-callsign").value.trim() || "Misha";
+        currentKey = document.getElementById("msg-key").value.trim() || "2580";
+        myId = Math.floor(100000 + Math.random() * 900000).toString();
+
+        document.getElementById("msg-setup").classList.add("hidden");
+        document.getElementById("msg-chat").classList.remove("hidden");
+        document.getElementById("chat-box").innerHTML = "";
+        document.getElementById("chat-status").textContent = `[CONNECTED TO GLOBAL CHANNEL: '${currentChannel}' as ${currentCallsign}]`;
+
+        logChat("SYSTEM", `Joined Global Channel '${currentChannel}'`);
+
+        eventSource = new EventSource(`https://ntfy.sh/${currentChannel}/sse`);
+        eventSource.onmessage = function(event) {
+            try {
+                const data = JSON.parse(event.data);
+                if (data.event === "message" && data.message) {
+                    const raw = data.message;
+
+                    // Large messages arrive as numbered chunks. Reassemble before decrypting.
+                    if (raw.startsWith("CHUNK|")) {
+                        const p = raw.split("|");
+                        if (p.length >= 5) {
+                            const transferId = p[1];
+                            const index = Number(p[2]);
+                            const total = Number(p[3]);
+                            const chunk = p.slice(4).join("|");
+                            if (Number.isInteger(index) && Number.isInteger(total) &&
+                                total > 0 && total <= 1000 && index >= 0 && index < total) {
+                                if (!incomingTransfers.has(transferId)) {
+                                    incomingTransfers.set(transferId, { parts: new Array(total), received: 0, time: Date.now() });
+                                }
+                                const transfer = incomingTransfers.get(transferId);
+                                if (transfer.parts.length === total && transfer.parts[index] === undefined) {
+                                    transfer.parts[index] = chunk;
+                                    transfer.received++;
+                                }
+                                if (transfer.received === total) {
+                                    incomingTransfers.delete(transferId);
+                                    handleRadioPacket(transfer.parts.join(""));
+                                }
+                            }
+                        }
+                    } else {
+                        // Backward compatibility with messages sent by v0.95.
+                        handleRadioPacket(raw);
+                    }
+                }
+            } catch (e) {}
+        };
+    }
+
+    async function transmitPacket(payload, localDisplay, type = "text", extra = "") {
+        const encrypted = encryptMsg(payload, currentKey);
+        const packet = `${myId}|${currentCallsign}|${encrypted}`;
+        const transferId = `${myId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const chunks = [];
+        for (let i = 0; i < packet.length; i += MAX_PACKET_CHARS) {
+            chunks.push(packet.slice(i, i + MAX_PACKET_CHARS));
+        }
+
+        if (chunks.length > 1000) {
+            logChat("SYSTEM", "[ERROR] File is too large for this version.");
+            return;
+        }
+
+        try {
+            // Send sequentially to reduce the chance of the relay reordering chunks.
+            for (let i = 0; i < chunks.length; i++) {
+                const chunkMessage = `CHUNK|${transferId}|${i}|${chunks.length}|${chunks[i]}`;
+                const resp = await fetch(`https://ntfy.sh/${currentChannel}`, {
+                    method: "POST",
+                    body: chunkMessage
+                });
+                if (!resp.ok) {
+    let detail = "";
+    try {
+        detail = await resp.text();
+    } catch (e) {}
+
+    throw new Error("ntfy HTTP " + resp.status + ": " + detail);
+}
+            }
+            logChat(`You (${currentCallsign})`, localDisplay, type, extra);
+        } catch (e) {
+            logChat("SYSTEM", "[SEND ERROR] " + e.message);
+        }
+    }
+
+    function handleRadioPacket(packet) {
+        const parts = packet.split("|");
+        if (parts.length < 3) return;
+        const senderId = parts[0];
+        const callsign = parts[1];
+        const cipherText = parts.slice(2).join("|");
+        if (senderId === myId) return;
+
+        const dec = decryptMsg(cipherText, currentKey);
+        if (dec.startsWith("IMG::")) {
+            logChat(callsign, dec.slice(5), "image");
+        } else if (dec.startsWith("FILE::")) {
+            const rest = dec.slice(6);
+            const sepIdx = rest.indexOf("::");
+            if (sepIdx !== -1) {
+                const fileName = rest.slice(0, sepIdx);
+                const fileData = rest.slice(sepIdx + 2);
+                logChat(callsign, fileData, "file", fileName);
+            }
+        } else {
+            logChat(callsign, dec, "text");
+        }
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById("chat-input");
+        const msg = input.value.trim();
+        if (!msg) return;
+        input.value = "";
+        await transmitPacket(msg, msg, "text");
+    }
+
+    function handleImageUpload(event) {
+        const file = event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = async function() {
+                const canvas = document.createElement("canvas");
+                let maxDim = 1200;
+                let quality = 0.82;
+                let dataUrl = "";
+
+                for (let attempt = 0; attempt < 8; attempt++) {
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > h && w > maxDim) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else if (h >= w && h > maxDim) {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, w, h);
+                    dataUrl = canvas.toDataURL("image/jpeg", quality);
+
+                    if (dataUrl.length <= MAX_FILE_BYTES * 1.35) break;
+                    maxDim = Math.round(maxDim * 0.8);
+                    quality *= 0.85;
+                }
+
+                if (dataUrl.length > MAX_FILE_BYTES * 1.35) {
+                    logChat("SYSTEM", "[ERROR] Photo is still too large after compression. Choose a smaller image.");
+                    return;
+                }
+                await transmitPacket("IMG::" + dataUrl, dataUrl, "image");
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function handleFileUpload(event) {
+        const file = event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+
+        if (file.size > MAX_FILE_BYTES) {
+            logChat("SYSTEM", `[ERROR] File '${file.name}' is too big (${file.size} bytes). Maximum: 100 KB.`);
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const dataUrl = e.target.result;
+            const payload = `FILE::${file.name}::${dataUrl}`;
+            await transmitPacket(payload, dataUrl, "file", file.name);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function disconnectRadio() {
+        if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+        }
+        document.getElementById("msg-chat").classList.add("hidden");
+        document.getElementById("msg-setup").classList.remove("hidden");
+    }
+
+    function viewHistory() {
+        const hist = localStorage.getItem("misha_chat_log") || "No chat history saved yet.";
+        alert("--- SAVED CHAT HISTORY ---\n\n" + hist);
+    }
+
+    function clearHistory() {
+        localStorage.removeItem("misha_chat_log");
+        alert("Chat history deleted!");
+    }
+</script>
+</body>
+</html>
