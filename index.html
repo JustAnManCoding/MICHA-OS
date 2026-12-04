@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MICHA EMERGENCY OS v0.95</title>
+    <title>MICHA EMERGENCY OS v1.0</title>
     <style>
         body {
             background-color: #0a0f0a;
@@ -107,7 +107,7 @@
     </div>
 
     <div id="main-menu" class="hidden">
-        <h2>=== MICHA EMERGENCY OS v0.95 ===</h2>
+        <h2>=== MICHA EMERGENCY OS v1.0 ===</h2>
         <p class="sys">[ACCESS GRANTED] Welcome back Misha!</p>
         <div class="menu-grid">
             <button onclick="openApp('calc')">1. Calculator</button>
@@ -115,7 +115,7 @@
             <button onclick="openApp('timer')">3. Emergency Countdown</button>
             <button onclick="openApp('notes')">4. Notes / To-Do List</button>
             <button onclick="openApp('morse')">5. Emergency SOS & Morse Transmitter</button>
-            <button onclick="openApp('messenger')">6. Global Encrypted Messenger (Media/Files)</button>
+            <button onclick="openApp('messenger')">6. Global Cloud Messenger (Media/Files)</button>
             <button onclick="shutDown()">7. Shut Down</button>
         </div>
     </div>
@@ -171,12 +171,11 @@
     </div>
 
     <div id="app-messenger" class="hidden">
-        <h3>[GLOBAL ENCRYPTED RADIO MESSENGER]</h3>
+        <h3>[GLOBAL CLOUD RADIO MESSENGER]</h3>
         <div id="msg-setup">
-            <p class="sys">Tip: Use the same Channel Name and Secret Key as your friend.</p>
+            <p class="sys">Use the same Channel Name as your friends. Callsigns can be different.</p>
             <input type="text" id="msg-channel" placeholder="Channel (e.g. misha_emergency_99)"><br>
             <input type="text" id="msg-callsign" placeholder="Callsign (e.g. Misha)"><br>
-            <input type="text" id="msg-key" placeholder="Secret Key (default: 2580)"><br>
             <button onclick="connectRadio()">Join Channel</button>
             <button onclick="viewHistory()">View Saved History</button>
             <button onclick="clearHistory()">Clear History</button>
@@ -197,7 +196,7 @@
                 <button onclick="document.getElementById('file-input').click()">[+] File</button>
                 <button onclick="disconnectRadio()">Leave Channel</button>
             </div>
-            <p class="sys" style="font-size: 12px; margin-top: 4px;">* Files: up to 100 KB. Photos are resized/compressed automatically. Large transfers are split into smaller relay messages.</p>
+            <p class="sys" style="font-size: 12px; margin-top: 4px;">* Attachments: up to 100 KB each. Photos are compressed automatically. Messages are kept for 7 days.</p>
         </div>
     </div>
 </div>
@@ -205,12 +204,12 @@
 <script>
     const bootLines = [
         "========================================",
-        "       MICHA EMERGENCY OS v0.95         ",
+        "       MICHA EMERGENCY OS v1.0         ",
         "========================================",
         "Checking memory.......... [OK]",
         "Loading emergency protocols [OK]",
-        "Media/File crypto module.. [OK]",
-        "Connecting to global relay [OK]",
+        "Cloud messenger module..... [OK]",
+        "Cloud API ready............ [OK]",
         "----------------------------------------"
     ];
     let lineIdx = 0;
@@ -317,7 +316,15 @@
         }
         notes.forEach((note, idx) => {
             const div = document.createElement("div");
-            div.innerHTML = `${idx + 1}. ${note} <button onclick="deleteNote(${idx})" style="padding:2px 6px;font-size:12px;">X</button>`;
+            const text = document.createElement("span");
+            text.textContent = `${idx + 1}. ${note} `;
+            const removeButton = document.createElement("button");
+            removeButton.textContent = "X";
+            removeButton.style.padding = "2px 6px";
+            removeButton.style.fontSize = "12px";
+            removeButton.addEventListener("click", () => deleteNote(idx));
+            div.appendChild(text);
+            div.appendChild(removeButton);
             box.appendChild(div);
         });
     }
@@ -383,48 +390,14 @@
         out.textContent += "Transmission complete!";
     }
 
-    function encryptMsg(text, key) {
-        const encoder = new TextEncoder();
-        const textBytes = encoder.encode(text);
-        const keyBytes = encoder.encode(key);
-        const xored = new Uint8Array(textBytes.length);
-        for (let i = 0; i < textBytes.length; i++) {
-            xored[i] = textBytes[i] ^ keyBytes[i % keyBytes.length];
-        }
-        let binary = "";
-        const chunkSize = 0x8000;
-        for (let i = 0; i < xored.length; i += chunkSize) {
-            binary += String.fromCharCode.apply(null, xored.subarray(i, i + chunkSize));
-        }
-        return btoa(binary);
-    }
-
-    function decryptMsg(cipherText, key) {
-        try {
-            const binary = atob(cipherText);
-            const xored = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) {
-                xored[i] = binary.charCodeAt(i);
-            }
-            const keyBytes = new TextEncoder().encode(key);
-            const decrypted = new Uint8Array(xored.length);
-            for (let i = 0; i < xored.length; i++) {
-                decrypted[i] = xored[i] ^ keyBytes[i % keyBytes.length];
-            }
-            return new TextDecoder().decode(decrypted);
-        } catch (e) {
-            return `[GARBLED / WRONG KEY]: ${cipherText}`;
-        }
-    }
-
+    // Cloudflare Worker API. This is a public demo chat, not private messaging.
+    const CHAT_API = "https://micha-os-chat.lyakh1mikhail.workers.dev";
+    const MAX_FILE_BYTES = 100 * 1024;
     let currentChannel = "";
     let currentCallsign = "";
-    let currentKey = "";
-    let myId = "";
-    let eventSource = null;
-    const MAX_FILE_BYTES = 100 * 1024; // 100 KB
-    const MAX_PACKET_CHARS = 2500;
-    const incomingTransfers = new Map();
+    let cloudPollTimer = null;
+    let isRefreshing = false;
+    const receivedMessageIds = new Set();
 
     function logChat(sender, content, type = "text", extra = "") {
         const time = new Date().toLocaleTimeString();
@@ -436,156 +409,153 @@
         header.textContent = `[${time}] ${sender}: `;
         entry.appendChild(header);
 
-        let logText = `[${time}] ${sender}: `;
-
+        let historyLine = `[${time}] ${sender}: `;
         if (type === "image") {
             const img = document.createElement("img");
             img.src = content;
+            img.alt = "Shared image";
             img.className = "chat-img";
             entry.appendChild(img);
-            logText += "[PHOTO SENT]";
+            historyLine += "[PHOTO]";
         } else if (type === "file") {
             const link = document.createElement("a");
             link.href = content;
-            link.download = extra || "file";
-            link.textContent = `[Download File: ${extra || "file"}]`;
+            link.download = extra || "download";
+            link.textContent = `[Download: ${extra || "file"}]`;
             link.className = "file-link";
             entry.appendChild(link);
-            logText += `[FILE: ${extra}]`;
+            historyLine += `[FILE: ${extra || "attachment"}]`;
         } else {
-            const msgSpan = document.createElement("span");
-            msgSpan.textContent = content;
-            entry.appendChild(msgSpan);
-            logText += content;
+            const messageText = document.createElement("span");
+            messageText.textContent = content;
+            entry.appendChild(messageText);
+            historyLine += content;
         }
 
         box.appendChild(entry);
         box.scrollTop = box.scrollHeight;
 
-        const hist = localStorage.getItem("misha_chat_log") || "";
-        localStorage.setItem("misha_chat_log", hist + logText + "\n");
-    }
-
-    function connectRadio() {
-        currentChannel = (document.getElementById("msg-channel").value.trim() || "misha_emergency_99").replace(/\s+/g, "_");
-        currentCallsign = document.getElementById("msg-callsign").value.trim() || "Misha";
-        currentKey = document.getElementById("msg-key").value.trim() || "2580";
-        myId = Math.floor(100000 + Math.random() * 900000).toString();
-
-        document.getElementById("msg-setup").classList.add("hidden");
-        document.getElementById("msg-chat").classList.remove("hidden");
-        document.getElementById("chat-box").innerHTML = "";
-        document.getElementById("chat-status").textContent = `[CONNECTED TO GLOBAL CHANNEL: '${currentChannel}' as ${currentCallsign}]`;
-
-        logChat("SYSTEM", `Joined Global Channel '${currentChannel}'`);
-
-        eventSource = new EventSource(`https://ntfy.sh/${currentChannel}/sse`);
-        eventSource.onmessage = function(event) {
-            try {
-                const data = JSON.parse(event.data);
-                if (data.event === "message" && data.message) {
-                    const raw = data.message;
-
-                    // Large messages arrive as numbered chunks. Reassemble before decrypting.
-                    if (raw.startsWith("CHUNK|")) {
-                        const p = raw.split("|");
-                        if (p.length >= 5) {
-                            const transferId = p[1];
-                            const index = Number(p[2]);
-                            const total = Number(p[3]);
-                            const chunk = p.slice(4).join("|");
-                            if (Number.isInteger(index) && Number.isInteger(total) &&
-                                total > 0 && total <= 1000 && index >= 0 && index < total) {
-                                if (!incomingTransfers.has(transferId)) {
-                                    incomingTransfers.set(transferId, { parts: new Array(total), received: 0, time: Date.now() });
-                                }
-                                const transfer = incomingTransfers.get(transferId);
-                                if (transfer.parts.length === total && transfer.parts[index] === undefined) {
-                                    transfer.parts[index] = chunk;
-                                    transfer.received++;
-                                }
-                                if (transfer.received === total) {
-                                    incomingTransfers.delete(transferId);
-                                    handleRadioPacket(transfer.parts.join(""));
-                                }
-                            }
-                        }
-                    } else {
-                        // Backward compatibility with messages sent by v0.95.
-                        handleRadioPacket(raw);
-                    }
-                }
-            } catch (e) {}
-        };
-    }
-
-    async function transmitPacket(payload, localDisplay, type = "text", extra = "") {
-        const encrypted = encryptMsg(payload, currentKey);
-        const packet = `${myId}|${currentCallsign}|${encrypted}`;
-        const transferId = `${myId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const chunks = [];
-        for (let i = 0; i < packet.length; i += MAX_PACKET_CHARS) {
-            chunks.push(packet.slice(i, i + MAX_PACKET_CHARS));
+        // Do not save base64 attachments in localStorage.
+        try {
+            const history = localStorage.getItem("misha_chat_log") || "";
+            localStorage.setItem("misha_chat_log", history + historyLine + "\n");
+        } catch (error) {
+            console.warn("Could not save local chat history:", error);
         }
+    }
 
-        if (chunks.length > 1000) {
-            logChat("SYSTEM", "[ERROR] File is too large for this version.");
+    function showCloudMessage(message) {
+        if (!message || !message.id || receivedMessageIds.has(message.id)) return;
+        receivedMessageIds.add(message.id);
+
+        const sender = String(message.sender || "Anonymous");
+        if (message.kind === "image" && message.data) {
+            logChat(sender, message.data, "image");
+        } else if (message.kind === "file" && message.data) {
+            logChat(sender, message.data, "file", message.fileName || "attachment");
+        } else {
+            logChat(sender, String(message.text || ""), "text");
+        }
+    }
+
+    async function refreshCloudMessages() {
+        if (!currentChannel || isRefreshing) return;
+        isRefreshing = true;
+
+        try {
+            const url = `${CHAT_API}/messages?room=${encodeURIComponent(currentChannel)}`;
+            const response = await fetch(url, { method: "GET", cache: "no-store" });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+            }
+
+            const result = await response.json();
+            const messages = Array.isArray(result.messages) ? result.messages : [];
+            messages.sort((a, b) => Number(a.time || 0) - Number(b.time || 0));
+            messages.forEach(showCloudMessage);
+            document.getElementById("chat-status").textContent =
+                `[CONNECTED] Channel: ${currentChannel} | ${messages.length} recent messages`;
+        } catch (error) {
+            document.getElementById("chat-status").textContent =
+                `[CONNECTION ERROR] ${error.message}`;
+        } finally {
+            isRefreshing = false;
+        }
+    }
+
+    async function connectRadio() {
+        const rawChannel = document.getElementById("msg-channel").value.trim() || "general";
+        currentChannel = rawChannel.replace(/\s+/g, "_");
+        currentCallsign = document.getElementById("msg-callsign").value.trim() || "Guest";
+
+        if (!/^[a-zA-Z0-9_-]{1,40}$/.test(currentChannel)) {
+            alert("Channel name can use only English letters, numbers, _ and - (up to 40 characters).");
             return;
         }
 
-        try {
-            // Send sequentially to reduce the chance of the relay reordering chunks.
-            for (let i = 0; i < chunks.length; i++) {
-                const chunkMessage = `CHUNK|${transferId}|${i}|${chunks.length}|${chunks[i]}`;
-                const resp = await fetch(`https://ntfy.sh/${currentChannel}`, {
-                    method: "POST",
-                    body: chunkMessage
-                });
-                if (!resp.ok) {
-    let detail = "";
-    try {
-        detail = await resp.text();
-    } catch (e) {}
+        receivedMessageIds.clear();
+        document.getElementById("msg-setup").classList.add("hidden");
+        document.getElementById("msg-chat").classList.remove("hidden");
+        document.getElementById("chat-box").innerHTML = "";
+        document.getElementById("chat-status").textContent = "[CONNECTING TO CLOUDFLARE...]";
+        logChat("SYSTEM", `Joining channel '${currentChannel}' as ${currentCallsign}`);
 
-    throw new Error("ntfy HTTP " + resp.status + ": " + detail);
-}
-            }
-            logChat(`You (${currentCallsign})`, localDisplay, type, extra);
-        } catch (e) {
-            logChat("SYSTEM", "[SEND ERROR] " + e.message);
-        }
+        await refreshCloudMessages();
+        if (cloudPollTimer) clearInterval(cloudPollTimer);
+        cloudPollTimer = setInterval(refreshCloudMessages, 3000);
     }
 
-    function handleRadioPacket(packet) {
-        const parts = packet.split("|");
-        if (parts.length < 3) return;
-        const senderId = parts[0];
-        const callsign = parts[1];
-        const cipherText = parts.slice(2).join("|");
-        if (senderId === myId) return;
+    async function transmitPacket(payload, localDisplay, type = "text", extra = "", mimeType = "") {
+        if (!currentChannel) {
+            logChat("SYSTEM", "Join a channel first.");
+            return false;
+        }
 
-        const dec = decryptMsg(cipherText, currentKey);
-        if (dec.startsWith("IMG::")) {
-            logChat(callsign, dec.slice(5), "image");
-        } else if (dec.startsWith("FILE::")) {
-            const rest = dec.slice(6);
-            const sepIdx = rest.indexOf("::");
-            if (sepIdx !== -1) {
-                const fileName = rest.slice(0, sepIdx);
-                const fileData = rest.slice(sepIdx + 2);
-                logChat(callsign, fileData, "file", fileName);
-            }
+        const body = {
+            room: currentChannel,
+            sender: currentCallsign,
+            kind: type
+        };
+
+        if (type === "text") {
+            body.text = String(payload);
+        } else if (type === "image" || type === "file") {
+            body.data = String(payload);
+            body.fileName = String(extra || (type === "image" ? "photo.jpg" : "file")).slice(0, 120);
+            body.mimeType = String(mimeType || (type === "image" ? "image/jpeg" : "application/octet-stream")).slice(0, 100);
         } else {
-            logChat(callsign, dec, "text");
+            logChat("SYSTEM", "Unsupported attachment type.");
+            return false;
+        }
+
+        try {
+            const response = await fetch(`${CHAT_API}/messages`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(result.error || `HTTP ${response.status}`);
+            }
+
+            if (result.message) showCloudMessage(result.message);
+            return true;
+        } catch (error) {
+            logChat("SYSTEM", `[SEND ERROR] ${error.message}`);
+            return false;
         }
     }
 
     async function sendMessage() {
         const input = document.getElementById("chat-input");
-        const msg = input.value.trim();
-        if (!msg) return;
+        const message = input.value.trim();
+        if (!message) return;
+
         input.value = "";
-        await transmitPacket(msg, msg, "text");
+        const sent = await transmitPacket(message, message, "text");
+        if (!sent) input.value = message;
     }
 
     function handleImageUpload(event) {
@@ -593,43 +563,51 @@
         event.target.value = "";
         if (!file) return;
 
+        if (!file.type.startsWith("image/")) {
+            logChat("SYSTEM", "Please choose an image.");
+            return;
+        }
+
         const reader = new FileReader();
-        reader.onload = function(e) {
-            const img = new Image();
-            img.onload = async function() {
+        reader.onerror = () => logChat("SYSTEM", "Could not read this image.");
+        reader.onload = function(loadEvent) {
+            const image = new Image();
+            image.onerror = () => logChat("SYSTEM", "This image format could not be opened.");
+            image.onload = async function() {
                 const canvas = document.createElement("canvas");
-                let maxDim = 1200;
+                let maxDimension = 1200;
                 let quality = 0.82;
                 let dataUrl = "";
 
-                for (let attempt = 0; attempt < 8; attempt++) {
-                    let w = img.width;
-                    let h = img.height;
-                    if (w > h && w > maxDim) {
-                        h = Math.round((h * maxDim) / w);
-                        w = maxDim;
-                    } else if (h >= w && h > maxDim) {
-                        w = Math.round((w * maxDim) / h);
-                        h = maxDim;
+                for (let attempt = 0; attempt < 10; attempt++) {
+                    let width = image.width;
+                    let height = image.height;
+                    if (width > height && width > maxDimension) {
+                        height = Math.round(height * maxDimension / width);
+                        width = maxDimension;
+                    } else if (height >= width && height > maxDimension) {
+                        width = Math.round(width * maxDimension / height);
+                        height = maxDimension;
                     }
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext("2d");
-                    ctx.drawImage(img, 0, 0, w, h);
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    canvas.getContext("2d").drawImage(image, 0, 0, width, height);
                     dataUrl = canvas.toDataURL("image/jpeg", quality);
 
-                    if (dataUrl.length <= MAX_FILE_BYTES * 1.35) break;
-                    maxDim = Math.round(maxDim * 0.8);
-                    quality *= 0.85;
+                    if (dataUrl.length <= 140000) break;
+                    maxDimension = Math.round(maxDimension * 0.8);
+                    quality *= 0.82;
                 }
 
-                if (dataUrl.length > MAX_FILE_BYTES * 1.35) {
-                    logChat("SYSTEM", "[ERROR] Photo is still too large after compression. Choose a smaller image.");
+                if (dataUrl.length > 140000) {
+                    logChat("SYSTEM", "Image is still too large. Choose a smaller image.");
                     return;
                 }
-                await transmitPacket("IMG::" + dataUrl, dataUrl, "image");
+
+                await transmitPacket(dataUrl, dataUrl, "image", "photo.jpg", "image/jpeg");
             };
-            img.src = e.target.result;
+            image.src = loadEvent.target.result;
         };
         reader.readAsDataURL(file);
     }
@@ -640,26 +618,36 @@
         if (!file) return;
 
         if (file.size > MAX_FILE_BYTES) {
-            logChat("SYSTEM", `[ERROR] File '${file.name}' is too big (${file.size} bytes). Maximum: 100 KB.`);
+            logChat("SYSTEM", `File is too large. Maximum size is ${MAX_FILE_BYTES / 1024} KB.`);
             return;
         }
 
         const reader = new FileReader();
-        reader.onload = async function(e) {
-            const dataUrl = e.target.result;
-            const payload = `FILE::${file.name}::${dataUrl}`;
-            await transmitPacket(payload, dataUrl, "file", file.name);
+        reader.onerror = () => logChat("SYSTEM", "Could not read this file.");
+        reader.onload = async function(loadEvent) {
+            await transmitPacket(
+                loadEvent.target.result,
+                loadEvent.target.result,
+                "file",
+                file.name,
+                file.type || "application/octet-stream"
+            );
         };
         reader.readAsDataURL(file);
     }
 
     function disconnectRadio() {
-        if (eventSource) {
-            eventSource.close();
-            eventSource = null;
+        if (cloudPollTimer) {
+            clearInterval(cloudPollTimer);
+            cloudPollTimer = null;
         }
-        document.getElementById("msg-chat").classList.add("hidden");
-        document.getElementById("msg-setup").classList.remove("hidden");
+        currentChannel = "";
+        receivedMessageIds.clear();
+
+        const chat = document.getElementById("msg-chat");
+        const setup = document.getElementById("msg-setup");
+        if (chat) chat.classList.add("hidden");
+        if (setup) setup.classList.remove("hidden");
     }
 
     function viewHistory() {
