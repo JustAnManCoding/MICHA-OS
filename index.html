@@ -502,7 +502,7 @@
 
         await refreshCloudMessages();
         if (cloudPollTimer) clearInterval(cloudPollTimer);
-        cloudPollTimer = setInterval(refreshCloudMessages, 3000);
+        cloudPollTimer = setInterval(refreshCloudMessages, 15000);
     }
 
     async function transmitPacket(payload, localDisplay, type = "text", extra = "", mimeType = "") {
