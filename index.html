@@ -525,7 +525,7 @@ async function api(path, options = {}) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-        throw new Error(data.error || "HTTP " + response.status);
+        throw new Error(data.details   ? data.error + ": " + data.details   : data.error || "HTTP " + response.status);
     }
 
     return data;
